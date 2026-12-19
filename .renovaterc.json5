@@ -1,0 +1,75 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: [
+    'config:recommended',
+    'helpers:pinGitHubActionDigests',
+    ':semanticCommits',
+    ':timezone(Europe/London)',
+  ],
+  nix: {
+    enabled: true,
+  },
+  // Every update merges once CI has built and validated the bundles. The
+  // repository has no required checks, so Renovate merges itself rather than
+  // through GitHub auto-merge, which would not wait for CI.
+  automerge: true,
+  automergeType: 'pr',
+  platformAutomerge: false,
+  ignoreTests: false,
+  customManagers: [
+    {
+      customType: 'regex',
+      description: ['Upstream versions annotated in extension definitions'],
+      managerFilePatterns: ['/^extensions/.+\\.nix$/'],
+      matchStrings: [
+        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*version = "(?<currentValue>[^"]+)";',
+      ],
+    },
+    {
+      customType: 'regex',
+      description: ['Katl CLI release that packs the bundles'],
+      managerFilePatterns: ['/^flake\\.nix$/'],
+      matchStrings: [
+        'katl\\.url = "github:katl-dev/katl/v(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+(?:-[a-z]+\\.[0-9]+)?)"',
+      ],
+      datasourceTemplate: 'github-releases',
+      depNameTemplate: 'katl-dev/katl',
+      extractVersionTemplate: '^v(?<version>.*)$',
+    },
+  ],
+  packageRules: [
+    {
+      description: ['Track Katl release tags with the custom manager instead of commit updates'],
+      matchManagers: ['nix'],
+      matchPackageNames: ['https://github.com/katl-dev/katl'],
+      enabled: false,
+    },
+    {
+      description: ['Refresh the Katl lock entry after updating the release pin'],
+      matchDatasources: ['github-releases'],
+      matchPackageNames: ['katl-dev/katl'],
+      postUpgradeTasks: {
+        commands: ["nix --extra-experimental-features 'nix-command flakes' flake update katl"],
+        installTools: { nix: {} },
+        fileFilters: ['flake.lock'],
+        executionMode: 'branch',
+      },
+    },
+    {
+      description: ['Refresh the Kata tarball hash after updating its version'],
+      matchPackageNames: ['kata-containers/kata-containers'],
+      postUpgradeTasks: {
+        commands: ['.renovate/update-kata-hash.sh'],
+        installTools: { nix: {} },
+        fileFilters: ['extensions/kata/default.nix'],
+        executionMode: 'branch',
+      },
+    },
+    {
+      description: ['nixpkgs updates rebuild chrony and publish a new revision, so take them weekly'],
+      matchManagers: ['nix'],
+      matchPackageNames: ['https://github.com/NixOS/nixpkgs'],
+      schedule: ['* 0-5 * * 1'],
+    },
+  ],
+}
