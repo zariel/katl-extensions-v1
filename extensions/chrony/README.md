@@ -9,7 +9,9 @@ KatlOS generations.
 conflicts with `systemd-timesyncd.service`. It reads `/etc/chrony.conf`, which
 the operator supplies. chronyd cannot bind ports below 1024, so the
 configuration must disable the NTP and command ports; `chronyc` reaches the
-daemon through `/run/chrony/chronyd.sock`.
+daemon through `/run/chrony/chronyd.sock`. The static build uses the process
+UID and GID when launched unprivileged, so chronyd can use the runtime
+directory that systemd owns on behalf of the dynamic user.
 
 ```
 server 192.0.2.1 iburst minpoll 4 maxpoll 6

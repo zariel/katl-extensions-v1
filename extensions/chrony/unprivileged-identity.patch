@@ -1,0 +1,62 @@
+--- a/main.c
++++ b/main.c
+@@ -488,6 +488,8 @@
+   const char *progname = argv[0];
+   char *user = NULL, *log_file = NULL;
+   struct passwd *pw;
++  uid_t uid;
++  gid_t gid;
+   int opt, debug = 0, nofork = 0, address_family = IPADDR_UNSPEC;
+   int do_init_rtc = 0, restarted = 0, client_only = 0, timeout = -1;
+   int scfilter_level = 0, lock_memory = 0, sched_priority = 0;
+@@ -637,15 +639,24 @@
+   /* Check whether another chronyd may already be running */
+   check_pidfile();
+ 
+-  if (!user)
+-    user = CNF_GetUser();
++  if (geteuid()) {
++    /* When started unprivileged, chronyd already has its final identity. */
++    uid = geteuid();
++    gid = getegid();
++  } else {
++    if (!user)
++      user = CNF_GetUser();
++
++    pw = getpwnam(user);
++    if (!pw)
++      LOG_FATAL("Could not get user/group ID of %s", user);
+ 
+-  pw = getpwnam(user);
+-  if (!pw)
+-    LOG_FATAL("Could not get user/group ID of %s", user);
++    uid = pw->pw_uid;
++    gid = pw->pw_gid;
++  }
+ 
+   /* Create directories for sockets, log files, and dump files */
+-  CNF_CreateDirs(pw->pw_uid, pw->pw_gid);
++  CNF_CreateDirs(uid, gid);
+ 
+   /* Write our pidfile to prevent other instances from running */
+   write_pidfile();
+@@ -656,7 +667,7 @@
+   SCK_Initialise(address_family);
+ 
+   /* Start helper processes if needed */
+-  NKS_PreInitialise(pw->pw_uid, pw->pw_gid, scfilter_level);
++  NKS_PreInitialise(uid, gid, scfilter_level);
+ 
+   SYS_Initialise(clock_control);
+   RTC_Initialise(do_init_rtc);
+@@ -683,8 +694,8 @@
+   }
+ 
+   /* Drop root privileges if the specified user has a non-zero UID */
+-  if (!geteuid() && (pw->pw_uid || pw->pw_gid)) {
+-    SYS_DropRoot(pw->pw_uid, pw->pw_gid, SYS_MAIN_PROCESS);
++  if (!geteuid() && (uid || gid)) {
++    SYS_DropRoot(uid, gid, SYS_MAIN_PROCESS);
+ 
+     /* Warn if missing read access or having write access to keys */
+     CNF_CheckReadOnlyAccess();
