@@ -8,7 +8,7 @@
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    katl.url = "github:katl-dev/katl/v2026.12.1";
+    katl.url = "github:katl-dev/katl/v2027.1.3";
     katl.inputs.nixpkgs.follows = "nixpkgs";
   };
 
